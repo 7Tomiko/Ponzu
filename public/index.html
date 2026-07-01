@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ponzu</title>
+    
+    <script src="/socket.io/socket.io.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        /* --- STYLE VISUEL (Thème FFD28F & 330000) --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #FFD28F; color: #330000; display: flex; height: 100vh; overflow: hidden; }
+
+        #login-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: #FFD28F; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; }
+        .login-box { background: rgba(255, 255, 255, 0.3); padding: 40px; border-radius: 12px; border: 2px solid #330000; box-shadow: 4px 4px 0px #330000; text-align: center; }
+        .login-box h1 { margin-bottom: 20px; color: #330000; font-weight: 800; }
+        .login-box input { width: 100%; padding: 12px; margin-bottom: 20px; border-radius: 6px; border: 2px solid #330000; background: #FFD28F; color: #330000; font-size: 16px; outline: none; font-weight: bold; }
+        .login-box input::placeholder { color: rgba(51, 0, 0, 0.5); font-weight: normal; }
+        .login-box button { width: 100%; padding: 12px; background: #330000; color: #FFD28F; border: 2px solid #330000; border-radius: 6px; font-size: 16px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .login-box button:hover { background: #FFD28F; color: #330000; }
+
+        #sidebar { width: 280px; background-color: rgba(255, 255, 255, 0.2); display: flex; flex-direction: column; border-right: 2px solid #330000; height: 100%; }
+        .brand-header { padding: 15px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #330000; background-color: rgba(255, 255, 255, 0.1); }
+        .brand-logo { width: 32px; height: 32px; background-color: #330000; color: #FFD28F; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; box-shadow: 2px 2px 0px rgba(51, 0, 0, 0.3); }
+        .brand-name { font-size: 18px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase; }
+
+        #profile-display { padding: 15px 20px; font-weight: bold; font-size: 15px; display: flex; align-items: center; gap: 10px; border-top: 2px solid #330000; background-color: rgba(255, 255, 255, 0.15); margin-top: auto; }
+        .my-avatar { width: 35px; height: 35px; border-radius: 50%; border: 2px solid #330000; background-color: #FFD28F; }
+        
+        .add-friend-section { padding: 15px; border-bottom: 2px solid #330000; }
+        .add-friend-title { font-size: 12px; font-weight: bold; color: rgba(51, 0, 0, 0.7); text-transform: uppercase; margin-bottom: 8px; }
+        .add-friend-controls { display: flex; gap: 5px; }
+        .add-friend-controls input { flex-grow: 1; background: #FFD28F; border: 2px solid #330000; color: #330000; padding: 8px; border-radius: 4px; outline: none; font-weight: bold; }
+        .add-friend-controls input::placeholder { color: rgba(51, 0, 0, 0.5); font-weight: normal; }
+        .add-friend-controls button { background: #330000; color: #FFD28F; border: 2px solid #330000; padding: 0 12px; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .add-friend-controls button:hover { background: #FFD28F; color: #330000; }
+
+        .channels-list { padding: 10px; display: flex; flex-direction: column; gap: 5px; flex-grow: 1; overflow-y: auto; }
+        .channel-btn { background: transparent; color: #330000; border: 2px solid transparent; padding: 10px; text-align: left; border-radius: 6px; cursor: pointer; font-size: 15px; transition: 0.2s; display: flex; align-items: center; gap: 10px; width: 100%; font-weight: 600; }
+        .channel-btn:hover { border: 2px solid #330000; }
+        .channel-btn.active { background-color: #330000; color: #FFD28F; }
+        .friend-avatar { width: 24px; height: 24px; border-radius: 50%; border: 1px solid currentColor; }
+        .notification-badge { background-color: #ed4245; width: 10px; height: 10px; border-radius: 50%; margin-left: auto; display: none; border: 1px solid #330000; }
+        .has-notification .notification-badge { display: block; }
+
+        #chat-area { flex-grow: 1; display: flex; flex-direction: column; background-color: #FFD28F; position: relative; }
+        #chat-title { padding: 20px; font-size: 18px; font-weight: 800; border-bottom: 2px solid #330000; display: flex; align-items: center; gap: 10px; }
+        
+        #messages-log { flex-grow: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; list-style: none; }
+        .message-item { display: flex; gap: 15px; align-items: flex-start; transition: opacity 0.2s; }
+        .message-avatar { width: 40px; height: 40px; border-radius: 50%; background-color: rgba(255,255,255,0.4); border: 2px solid #330000; object-fit: cover; flex-shrink: 0; }
+        .message-meta { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }
+        .message-author { font-weight: 800; font-size: 16px; }
+        .message-time { font-size: 12px; color: rgba(51, 0, 0, 0.6); font-weight: bold; }
+        .message-text { line-height: 1.4; word-break: break-word; font-weight: 500; }
+        
+        .chat-image { max-width: 300px; max-height: 300px; border-radius: 8px; border: 2px solid #330000; margin-top: 8px; display: block; object-fit: cover; }
+
+        .action-btn { font-size: 12px; color: rgba(51, 0, 0, 0.4); cursor: pointer; margin-left: 12px; display: none; transition: 0.2s; font-weight: bold; }
+        .message-item:hover .action-btn { display: inline-flex; align-items: center; gap: 4px; }
+        .btn-reply:hover { color: #2980b9; }
+        .btn-edit:hover { color: #27ae60; }
+        .btn-delete:hover { color: #c0392b; }
+
+        #input-area { padding: 20px; }
+        .input-wrapper { display: flex; gap: 10px; background-color: rgba(255, 255, 255, 0.4); padding: 10px 15px; border-radius: 8px; border: 2px solid #330000; box-shadow: 2px 2px 0px #330000; align-items: center; }
+        
+        /* --- CORRECTION POUR METTRE LES OUTILS A DROITE --- */
+        #msg-input { flex-grow: 1; background: transparent; border: none; color: #330000; font-size: 16px; outline: none; font-weight: 600; order: 1; /* S'affiche en premier (à gauche) */ }
+        #msg-input::placeholder { color: rgba(51, 0, 0, 0.5); }
+        
+        .tool-btn { background: transparent; border: none; color: #330000; font-size: 20px; cursor: pointer; transition: 0.2s; padding: 0 5px; opacity: 0.7; order: 2; /* S'affichent après l'input (à droite) */ }
+        .tool-btn:hover { opacity: 1; transform: scale(1.1); }
+
+        #reply-banner { display: none; background: rgba(255, 255, 255, 0.4); padding: 10px 15px; border-left: 4px solid #330000; border-top: 2px solid #330000; border-right: 2px solid #330000; font-size: 13px; font-weight: 600; justify-content: space-between; align-items: center; border-radius: 8px 8px 0 0; margin-bottom: -2px; z-index: 10; position: relative; }
+        .cancel-reply { cursor: pointer; color: #c0392b; font-weight: 900; font-size: 16px; }
+        .quoted-message { background: rgba(255, 255, 255, 0.3); border-left: 3px solid #330000; padding: 8px; margin-bottom: 5px; font-size: 13px; color: rgba(51, 0, 0, 0.8); border-radius: 4px; font-style: italic; }
+
+        #emoji-container { 
+            display: none; 
+            position: absolute; 
+            bottom: 80px; 
+            right: 20px; 
+            z-index: 100; 
+            background-color: #FFD28F; 
+            box-shadow: 4px 4px 0px #330000; 
+            border-radius: 8px; 
+            border: 2px solid #330000;
+            padding: 10px;
+            width: 260px;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        .emoji-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+        .emoji-item-btn { background: transparent; border: none; font-size: 22px; cursor: pointer; text-align: center; transition: transform 0.1s; }
+        .emoji-item-btn:hover { transform: scale(1.2); }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div class="login-box">
+            <h1>Ponzu</h1>
+            <input type="text" id="pseudo-input" placeholder="Ton pseudo..." onkeypress="if(event.key === 'Enter') validerPseudo()">
+            <button onclick="validerPseudo()">Rejoindre</button>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <div class="brand-header">
+            <div class="brand-logo">P</div>
+            <span class="brand-name">Ponzu</span>
+        </div>
+
+        <div class="add-friend-section">
+            <div class="add-friend-title">Démarrer une discussion</div>
+            <div class="add-friend-controls">
+                <input type="text" id="friend-input" placeholder="Pseudo..." onkeypress="if(event.key === 'Enter') ajouterAmi()">
+                <button onclick="ajouterAmi()">+</button>
+            </div>
+        </div>
+
+        <div class="channels-list" id="dm-list">
+            <button class="channel-btn active" id="btn-general" onclick="changerSalon('general', 'Salon Global', this)">
+                <span class="btn-text"># Salon Global</span>
+            </button>
+        </div>
+
+        <div id="profile-display">
+            <img id="my-avatar-img" class="my-avatar" src="" alt="Moi">
+            <span id="my-name-display">Non connecté</span>
+        </div>
+    </div>
+
+    <div id="chat-area">
+        <div id="chat-title"># Salon Global</div>
+        <ul id="messages-log"></ul>
+        
+        <div id="emoji-container"></div>
+
+        <div id="input-area">
+            <div id="typing-indicator" style="font-size: 12px; color: rgba(51,0,0,0.6); height: 16px; margin-bottom: 5px; font-style: italic; font-weight: bold;"></div>
+            
+            <div id="reply-banner">
+                <span id="reply-text"></span>
+                <span class="cancel-reply" onclick="annulerReponse()">✖</span>
+            </div>
+
+            <div class="input-wrapper">
+                <input type="text" id="msg-input" placeholder="Envoyer un message..." autocomplete="off" onkeypress="if(event.key === 'Enter') envoyer()">
+
+                <button class="tool-btn" onclick="document.getElementById('file-input').click()" title="Envoyer une image">
+                    <i class="fas fa-image"></i>
+                </button>
+                <input type="file" id="file-input" accept="image/*" style="display: none;" onchange="envoyerImage(this)">
+
+                <button type="button" class="tool-btn" id="emoji-btn" title="Ajouter un emoji">
+                    <i class="fas fa-smile"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io(); 
+        let monPseudo = "";
+        let idSalonActuel = "general";
+        let typingTimeout;
+        let reponseA = null; 
+
+        // --- GENERATION ARTISANALE DU CLAVIER EMOJI ---
+        const emojiBtn = document.getElementById('emoji-btn');
+        const emojiContainer = document.getElementById('emoji-container');
+        const msgInput = document.getElementById('msg-input');
+
+        const listeEmojis = [
+            '😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗',
+            '😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🤩','🥳','😏','😒','😞','😔','😟',
+            '😕','🙁','☹️','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶',
+            '😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧',
+            '☝️','👍','👎','✊','👊','🤛','🤜','👏','🙌','👐','🤲','🤝','🙏','✍️','💅','🤳','💪','🦾',
+            '❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','🔥','✨'
+        ];
+
+        let htmlGrid = '<div class="emoji-grid">';
+        listeEmojis.forEach(emoji => {
+            htmlGrid += `<button type="button" class="emoji-item-btn" onclick="insererEmoji('${emoji}')">${emoji}</button>`;
+        });
+        htmlGrid += '</div>';
+        emojiContainer.innerHTML = htmlGrid;
+
+        emojiBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation(); 
+            emojiContainer.style.display = emojiContainer.style.display === 'none' ? 'block' : 'none';
+        });
+
+        function insererEmoji(emoji) {
+            const startPos = msgInput.selectionStart;
+            const endPos = msgInput.selectionEnd;
+            const text = msgInput.value;
+            
+            msgInput.value = text.substring(0, startPos) + emoji + text.substring(endPos);
+            msgInput.selectionStart = msgInput.selectionEnd = startPos + emoji.length;
+            
+            emojiContainer.style.display = 'none'; 
+            msgInput.focus();
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!emojiContainer.contains(e.target) && e.target !== emojiBtn && !emojiBtn.contains(e.target)) {
+                emojiContainer.style.display = 'none';
+            }
+        });
+
+        // --- LOGIQUE DE BASE ---
+        function validerPseudo() {
+            const input = document.getElementById('pseudo-input');
+            if (input.value.trim() !== "") {
+                monPseudo = input.value.trim();
+                document.getElementById('login-screen').style.display = 'none';
+                
+                const myAvatarUrl = "https://api.dicebear.com/7.x/bottts/svg?seed=" + monPseudo;
+                document.getElementById('my-avatar-img').src = myAvatarUrl;
+                document.getElementById('my-name-display').textContent = monPseudo;
+
+                socket.emit('join_room', idSalonActuel);
+            }
+        }
+
+        function creerBoutonAmi(roomID, friendName) {
+            if (document.getElementById('btn-' + roomID)) return document.getElementById('btn-' + roomID);
+            const friendAvatarUrl = "https://api.dicebear.com/7.x/bottts/svg?seed=" + friendName;
+            const liste = document.getElementById('dm-list');
+            const btn = document.createElement('button');
+            btn.id = 'btn-' + roomID; 
+            btn.className = 'channel-btn';
+            btn.onclick = function() { changerSalon(roomID, friendName, this) };
+            btn.innerHTML = `
+                <img src="${friendAvatarUrl}" class="friend-avatar">
+                <span class="btn-text">${friendName}</span>
+                <span class="notification-badge"></span>
+            `;
+            liste.appendChild(btn);
+            return btn;
+        }
+
+        function ajouterAmi() {
+            const friendName = document.getElementById('friend-input').value.trim();
+            if (friendName !== "" && friendName.toLowerCase() !== monPseudo.toLowerCase()) {
+                const tableauNoms = [monPseudo.toLowerCase(), friendName.toLowerCase()];
+                tableauNoms.sort(); 
+                const secretRoomID = "DM-" + tableauNoms.join("-");
+                const btn = creerBoutonAmi(secretRoomID, friendName);
+                if(btn) btn.click();
+                document.getElementById('friend-input').value = ''; 
+            }
+        }
+
+        function changerSalon(roomID, nomAffichage, elementBouton) {
+            if (roomID === idSalonActuel) return;
+            idSalonActuel = roomID;
+            const prefixe = roomID.startsWith("DM-") ? "@" : "#";
+            document.getElementById('chat-title').innerHTML = `${prefixe} ${nomAffichage}`;
+            document.querySelectorAll('.channel-btn').forEach(btn => btn.classList.remove('active'));
+            elementBouton.classList.remove('has-notification');
+            elementBouton.classList.add('active');
+            annulerReponse(); 
+            socket.emit('join_room', idSalonActuel);
+        }
+
+        function preparerReponse(pseudo, texte) {
+            reponseA = { pseudo, texte };
+            document.getElementById('reply-banner').style.display = 'flex';
+            let extrait = texte.length > 50 ? texte.substring(0, 50) + "..." : texte;
+            document.getElementById('reply-text').innerHTML = `En réponse à <strong>@${pseudo}</strong> : <em>"${extrait}"</em>`;
+            document.getElementById('msg-input').focus();
+        }
+
+        function annulerReponse() {
+            reponseA = null;
+            document.getElementById('reply-banner').style.display = 'none';
+        }
+
+        function envoyer() {
+            let texteFinal = msgInput.value;
+            if (texteFinal.trim() !== "") {
+                if (reponseA) {
+                    texteFinal = `<div class="quoted-message"><strong>@${reponseA.pseudo}</strong> a dit :<br>${reponseA.texte}</div>` + texteFinal;
+                    annulerReponse();
+                }
+                socket.emit('send_message', { room: idSalonActuel, pseudo: monPseudo, text: texteFinal });
+                msgInput.value = '';
+                socket.emit('stop_typing', { room: idSalonActuel, pseudo: monPseudo });
+            }
+        }
+
+        function envoyerImage(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            if (file.size > 1000000) {
+                alert("L'image est trop lourde (1 Mo maximum).");
+                input.value = "";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const base64Image = e.target.result;
+                socket.emit('send_message', {
+                    room: idSalonActuel,
+                    pseudo: monPseudo,
+                    text: msgInput.value || "", 
+                    imageUrl: base64Image
+                });
+                msgInput.value = '';
+                input.value = ''; 
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function ajouterMessageALEcran(data, type) {
+            const log = document.getElementById('messages-log');
+            const li = document.createElement('li');
+            li.className = "message-item";
+            li.id = "msg-" + data.id; 
+            
+            let heure = data.timestamp;
+            if (type === "historique" && data.createdAt) {
+                heure = new Date(data.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            }
+
+            const avatarUrl = data.avatar || ("https://api.dicebear.com/7.x/bottts/svg?seed=" + data.pseudo);
+            
+            let texteSecurise = "";
+            if (data.text) {
+                const texteSansHTML = data.text.replace(/<[^>]*>?/gm, ''); 
+                texteSecurise = texteSansHTML.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            }
+
+            let boutonsActions = `<span class="action-btn btn-reply" onclick="preparerReponse('${data.pseudo}', '${texteSecurise}')"><i class="fas fa-reply"></i></span>`;
+            if (data.pseudo === monPseudo) {
+                boutonsActions += `
+                    <span class="action-btn btn-edit" onclick="modifierMessage(${data.id}, '${texteSecurise}')"><i class="fas fa-pen"></i></span>
+                    <span class="action-btn btn-delete" onclick="supprimerMessage(${data.id})"><i class="fas fa-trash"></i></span>
+                `;
+            }
+
+            let affichageTexte = data.text || "";
+            if (data.isEdited && affichageTexte !== "") {
+                affichageTexte += ` <span style="font-size:10px; color:rgba(51,0,0,0.5); font-style:italic; margin-left:5px;">(modifié)</span>`;
+            }
+
+            let divTexteHTML = affichageTexte !== "" ? `<div class="message-text" id="text-${data.id}">${affichageTexte}</div>` : "";
+
+            let imageHtml = "";
+            if (data.imageUrl) {
+                imageHtml = `<img src="${data.imageUrl}" class="chat-image" alt="Image envoyée">`;
+            }
+
+            li.innerHTML = `
+                <img src="${avatarUrl}" class="message-avatar" />
+                <div>
+                    <div class="message-meta">
+                        <span class="message-author">${data.pseudo}</span>
+                        <span class="message-time">${heure}</span>
+                        ${boutonsActions}
+                    </div>
+                    ${divTexteHTML}
+                    ${imageHtml}
+                </div>
+            `;
+            
+            log.appendChild(li);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function modifierMessage(idDuMessage, ancienTexte) {
+            const nouveauTexte = prompt("Modifier votre message :", ancienTexte);
+            if (nouveauTexte !== null && nouveauTexte.trim() !== "" && nouveauTexte !== ancienTexte) {
+                socket.emit('edit_message', { id: idDuMessage, text: nouveauTexte, room: idSalonActuel });
+            }
+        }
+
+        function supprimerMessage(idDuMessage) {
+            if (confirm("Voulez-vous vraiment supprimer ce message ?")) {
+                socket.emit('delete_message', { id: idDuMessage, room: idSalonActuel });
+            }
+        }
+
+        socket.on('receive_message', (data) => ajouterMessageALEcran(data, "direct"));
+
+        socket.on('room_history', (historique) => {
+            const log = document.getElementById('messages-log');
+            log.innerHTML = ""; 
+            historique.forEach(msg => ajouterMessageALEcran(msg, "historique"));
+        });
+
+        socket.on('message_edited', (data) => {
+            const textDiv = document.getElementById('text-' + data.id);
+            if (textDiv) {
+                textDiv.innerHTML = `${data.text} <span style="font-size:10px; color:rgba(51,0,0,0.5); font-style:italic; margin-left:5px;">(modifié)</span>`;
+            }
+        });
+
+        socket.on('message_deleted', (data) => {
+            const li = document.getElementById('msg-' + data.id);
+            if (li) {
+                li.style.opacity = '0'; 
+                setTimeout(() => li.remove(), 200); 
+            }
+        });
+
+        socket.on('dm_notification', (data) => {
+            const myPseudoLower = monPseudo.toLowerCase();
+            const senderLower = data.sender.toLowerCase();
+            if (senderLower !== myPseudoLower) {
+                const personnesDansLeSalon = data.room.replace("DM-", "").split("-");
+                if (personnesDansLeSalon.includes(myPseudoLower)) {
+                    const btn = creerBoutonAmi(data.room, data.sender);
+                    if (idSalonActuel !== data.room) {
+                        btn.classList.add('has-notification');
+                    }
+                }
+            }
+        });
+
+        msgInput.addEventListener('input', () => {
+            if (monPseudo === "") return;
+            socket.emit('typing', { room: idSalonActuel, pseudo: monPseudo });
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => {
+                socket.emit('stop_typing', { room: idSalonActuel, pseudo: monPseudo });
+            }, 2000);
+        });
+
+        socket.on('user_typing', (data) => {
+            if (data.room === idSalonActuel) {
+                document.getElementById('typing-indicator').textContent = `${data.pseudo} est en train d'écrire...`;
+            }
+        });
+
+        socket.on('user_stopped_typing', (data) => {
+            if (data.room === idSalonActuel) {
+                document.getElementById('typing-indicator').textContent = "";
+            }
+        });
+    </script>
+</body>
+</html>
